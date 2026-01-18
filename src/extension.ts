@@ -76,25 +76,20 @@ export function activate(context: vscode.ExtensionContext) {
     statusBarItem.command = 'extension.showLogRemoverMenu';
     context.subscriptions.push(statusBarItem);
 
-    const checkLogs = () => {
+    const updateLogStatus = () => {
         const editor = vscode.window.activeTextEditor;
         if (editor) {
             const document = editor.document;
-            const text = document.getText();
-            const totalCount = getTotalLogCount(text);
+            // Only process supported languages
+            if (isSupportedLanguage(document.languageId)) {
+                const text = document.getText();
+                const totalCount = getTotalLogCount(text);
 
-            // Update Status Bar
-            updateStatusBar(editor);
-
-            if (totalCount > 0) {
-                vscode.window.showInformationMessage(
-                    `LoglessJS: Found ${totalCount} console log(s).`,
-                    'Manage Logs'
-                ).then(selection => {
-                    if (selection === 'Manage Logs') {
-                        vscode.commands.executeCommand('extension.showLogRemoverMenu');
-                    }
-                });
+                statusBarItem.text = `$(trash) LoglessJS (${totalCount})`;
+                statusBarItem.tooltip = "Click to remove or comment console logs";
+                statusBarItem.show();
+            } else {
+                statusBarItem.hide();
             }
         } else {
             statusBarItem.hide();
@@ -103,34 +98,33 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Listeners
     let activeEditorListener = vscode.window.onDidChangeActiveTextEditor(() => {
-        checkLogs();
+        updateLogStatus();
     });
 
     let saveListener = vscode.workspace.onDidSaveTextDocument(() => {
-        checkLogs();
+        updateLogStatus();
     });
 
-    context.subscriptions.push(removeLogsCommand, commentLogsCommand, showMenuCommand, activeEditorListener, saveListener);
+    // Live update on typing
+    let changeListener = vscode.workspace.onDidChangeTextDocument((event) => {
+        if (vscode.window.activeTextEditor && event.document === vscode.window.activeTextEditor.document) {
+            updateLogStatus();
+        }
+    });
+
+    context.subscriptions.push(removeLogsCommand, commentLogsCommand, showMenuCommand, activeEditorListener, saveListener, changeListener);
 
     // Initial check
-    checkLogs();
+    updateLogStatus();
 }
 
-function updateStatusBar(editor: vscode.TextEditor | undefined) {
-    if (editor) {
-        const doc = editor.document;
-        if (doc.languageId === 'javascript' || doc.languageId === 'typescript' || doc.languageId === 'javascriptreact' || doc.languageId === 'typescriptreact' || doc.languageId === 'vue' || doc.languageId === 'svelte') {
-            const text = doc.getText();
-            const totalCount = getTotalLogCount(text);
-            statusBarItem.text = `$(trash) LoglessJS (${totalCount})`;
-            statusBarItem.tooltip = "Click to remove or comment console logs";
-            statusBarItem.show();
-        } else {
-            statusBarItem.hide();
-        }
-    } else {
-        statusBarItem.hide();
-    }
+function isSupportedLanguage(langId: string): boolean {
+    return langId === 'javascript' ||
+        langId === 'typescript' ||
+        langId === 'javascriptreact' ||
+        langId === 'typescriptreact' ||
+        langId === 'vue' ||
+        langId === 'svelte';
 }
 
 export function deactivate() { }
@@ -144,13 +138,26 @@ function getLogCounts(text: string): Record<string, number> {
         debug: 0
     };
 
-    const regex = /console\.(log|error|warn|info|debug)\s*\(/g;
+    // Combined regex to match comments AND console logs
+    // Group 1 matches comments (// or /* ... */)
+    // Group 2 matches console methods
+    const regex = /(\/\/.*|\/\*[\s\S]*?\*\/)|(console\.(log|error|warn|info|debug)\s*\()/g;
+
     let match;
     while ((match = regex.exec(text)) !== null) {
-        if (findEndOfStatement(text, match.index) !== -1) {
-            const type = match[1];
-            if (counts[type] !== undefined) {
-                counts[type]++;
+        // If it's a comment (Group 1 is matched), ignore it
+        if (match[1]) {
+            continue;
+        }
+
+        // If it's a console log (Group 2 is matched)
+        if (match[2]) {
+            if (findEndOfStatement(text, match.index) !== -1) {
+                // match[3] captures 'log', 'error', etc. inside group 2
+                const type = match[3];
+                if (counts[type] !== undefined) {
+                    counts[type]++;
+                }
             }
         }
     }
@@ -168,18 +175,24 @@ function removeConsoleLogs(editor: vscode.TextEditor, types: string[] = ['log', 
     const edits: vscode.Range[] = [];
 
     const typesPattern = types.join('|');
-    const regex = new RegExp(`console\\.(${typesPattern})\\s*\\(`, 'g');
+    const regex = new RegExp(`(\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/)|(console\\.(${typesPattern})\\s*\\()`, 'g');
 
     let match;
 
     while ((match = regex.exec(text)) !== null) {
-        const startOffset = match.index;
-        const endOffset = findEndOfStatement(text, startOffset);
+        if (match[1]) { // Comment matched, skip
+            continue;
+        }
 
-        if (endOffset !== -1) {
-            const startPos = document.positionAt(startOffset);
-            const endPos = document.positionAt(endOffset);
-            edits.push(new vscode.Range(startPos, endPos));
+        if (match[2]) { // Log matched
+            const startOffset = match.index;
+            const endOffset = findEndOfStatement(text, startOffset);
+
+            if (endOffset !== -1) {
+                const startPos = document.positionAt(startOffset);
+                const endPos = document.positionAt(endOffset);
+                edits.push(new vscode.Range(startPos, endPos));
+            }
         }
     }
 
@@ -195,7 +208,7 @@ function commentConsoleLogs(editor: vscode.TextEditor, types: string[] = ['log',
     const text = document.getText();
 
     const typesPattern = types.join('|');
-    const regex = new RegExp(`console\\.(${typesPattern})\\s*\\(`, 'g');
+    const regex = new RegExp(`(\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/)|(console\\.(${typesPattern})\\s*\\()`, 'g');
 
     interface Replacement {
         range: vscode.Range;
@@ -205,22 +218,25 @@ function commentConsoleLogs(editor: vscode.TextEditor, types: string[] = ['log',
 
     let match;
     while ((match = regex.exec(text)) !== null) {
-        const startOffset = match.index;
-        const endOffset = findEndOfStatement(text, startOffset);
+        if (match[1]) { // Comment matched
+            continue;
+        }
 
-        if (endOffset !== -1) {
-            const startPos = document.positionAt(startOffset);
-            const endPos = document.positionAt(endOffset);
-            const range = new vscode.Range(startPos, endPos);
-            const originalText = document.getText(range);
+        if (match[2]) { // Log matched
+            const startOffset = match.index;
+            const endOffset = findEndOfStatement(text, startOffset);
 
-            // Safety check: don't comment if already commented with /* ... */
-            // This detection is tricky without a parser, but checking immediate surroundings helps.
-            // For now, simple wrap:
-            replacements.push({
-                range: range,
-                text: `/* ${originalText} */`
-            });
+            if (endOffset !== -1) {
+                const startPos = document.positionAt(startOffset);
+                const endPos = document.positionAt(endOffset);
+                const range = new vscode.Range(startPos, endPos);
+                const originalText = document.getText(range);
+
+                replacements.push({
+                    range: range,
+                    text: `/* ${originalText} */`
+                });
+            }
         }
     }
 

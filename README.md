@@ -12,7 +12,7 @@
 - **🎯 Selective Control**: Choose exactly which types of logs to remove (e.g., remove `log` but keep `error`).
 - **💬 Comment Mode**: Not ready to delete? Comment out your logs with `/* ... */` instead.
 - **📊 Status Bar Integration**: See a live count of logs in your file at a glance.
-- **⌨️ Keyboard Shortcuts**: Productivity first workflow.
+- **⚡️ Real-Time Updates**: Status updates instantly as you type.
 
 ## 📸 How It Works
 
@@ -20,17 +20,20 @@
 As soon as you open a JavaScript or TypeScript file, LoglessJS scans for logs.
 You'll see a handy status indicator in the bottom right:
 
-> `$(trash) LoglessJS (5)`
+![Status Bar Mockup](images/statusbar_mockup.png)
 
 ### 2. The Power Menu
-Click the status bar item or press **`Cmd+Shift+L`** (Mac) / **`Ctrl+Shift+L`** (Win/Linux) to open the control menu.
+Click the status bar item or press **`Cmd+Opt+L`** (Mac) / **`Ctrl+Alt+L`** (Win/Linux) to open the control menu.
+
+**Step 1: Select Types**
+Choose which console methods you want to target.
 
 ![Menu Mockup](images/menu.png)
 
-1.  **Select Types**: Check the boxes for the log types you want to target.
-2.  **Choose Action**: 
-    - **Remove**: Deletes them permanently.
-    - **Comment**: Wraps them in comments so you can restore them later.
+**Step 2: Choose Action**
+Decide whether to **Remove** them permanently or **Comment** them out.
+
+![Action Menu Mockup](images/action_menu_mockup.png)
 
 ## ⌨️ Shortcuts
 
@@ -62,4 +65,3 @@ LoglessJS supports all standard console methods:
 
 **Enjoy a cleaner codebase!** 
 If you like this extension, please leave a generic review! ⭐️⭐️⭐️⭐️⭐️
-# LoglessJS

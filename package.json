@@ -5,7 +5,7 @@
     "publisher": "kripp",
     "repository": {
         "type": "git",
-        "url": "https://github.com/kripp/loglessjs"
+        "url": "https://github.com/kriparajp1/LoglessJS"
     },
     "keywords": [
         "console",
@@ -19,7 +19,7 @@
     ],
     "license": "MIT",
     "icon": "icon.png",
-    "version": "0.0.3",
+    "version": "0.0.6",
     "engines": {
         "vscode": "^1.80.0"
     },
